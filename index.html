@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <title>Hellingen, Hoeken (t.o.v. oosten) en OW‑lengtes</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    h1 { margin-bottom: 0.2rem; }
+    small { color: #555; }
+    table { border-collapse: collapse; margin: 16px 0; width: 100%; max-width: 1100px; }
+    th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; }
+    th { background: #f5f5f5; position: sticky; top: 0; }
+    tfoot td { background: #fafafa; }
+    code { background: #f0f3f7; padding: 1px 4px; border-radius: 4px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  </style>
+</head>
+<body>
+  <h1>Hellingen, Hoeken (t.o.v. oosten) en OW‑lengtes</h1>
+  <p><small>Interpretatie: helling V:H (verticaal : horizontaal). Hoek gemeten vanaf de oost-as (x‑as), tegen de klok in. OW‑lengte = werkelijke vectorlengte langs de richting.</small></p>
+
+  <details open>
+    <summary><strong>Invoer</strong> (pas aan indien gewenst)</summary>
+    <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:8px;">
+      <div>
+        <label><strong>Hellingen (V:H)</strong></label>
+        <div><input id="slopes" class="mono" size="26" value="1:3, 4:7, 1:1" /></div>
+        <small>Voorbeeld: 1:3, 4:7, 1:1</small>
+      </div>
+      <div>
+        <label><strong>Hoeken (° vanaf oosten)</strong></label>
+        <div><input id="angles" class="mono" size="26" value="18.35, 29.75, 45" /></div>
+        <small>Decimaal met punt of komma</small>
+      </div>
+      <div>
+        <label><strong>OW‑lengtes (m)</strong></label>
+        <div><input id="lengths" class="mono" size="20" value="63, 98, 77" /></div>
+        <small>Zelfde aantal als hellingen/hoeken</small>
+      </div>
+    </div>
+    <div style="margin-top:10px;">
+      <label><input type="checkbox" id="usePlanLength" /> Gebruik Δz = m · Lh i.p.v. m · Lx</label>
+      <small>(Lh = horizontale planlengte = √(Lx² + Ly²) = L)</small>
+    </div>
+    <button id="calcBtn" style="margin-top:10px;">Bereken</button>
+  </details>
+
+  <h2>Resultaten per rij</h2>
+  <table id="resultTable">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>V:H</th>
+        <th>m = V/H</th>
+        <th>Helling %</th>
+        <th>θ = atan(m) [°]</th>
+        <th>Hoek φ vanaf oosten [°]</th>
+        <th>OW‑lengte L [m]</th>
+        <th>Richtingseenheid (cosφ, sinφ)</th>
+        <th>Horiz. proj. Lx = L·cosφ [m]</th>
+        <th>Vert. proj. Ly = L·sinφ [m]</th>
+        <th>Stijghoogte Δz [m]</th>
+        <th>3D‑vector (dx, dy, dz)</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    function toRad(deg){ return deg * Math.PI / 180; }
+    function toDeg(rad){ return rad * 180 / Math.PI; }
+    function round(x, n=3){
+      const p = 10**n;
+      return Math.round((x + Number.EPSILON) * p) / p;
+    }
+    function parseNumber(s){
+      // accepteer komma of punt
+      return parseFloat(String(s).trim().replace(',', '.'));
+    }
+
+    function parseSlopes(s){
+      // verwacht lijst als "V:H, V:H, ..."
+      return String(s).split(',')
+        .map(t => t.trim())
+        .filter(t => t.length)
+        .map(pair => {
+          const parts = pair.split(':').map(x => parseNumber(x));
+          if(parts.length !== 2 || !isFinite(parts[0]) || !isFinite(parts[1])) throw new Error('Ongeldige helling: ' + pair);
+          return parts;
+        });
+    }
+    function parseListNums(s){
+      return String(s).split(',')
+        .map(x => parseNumber(x))
+        .filter(x => isFinite(x));
+    }
+
+    function compute(usePlanLength){
+      const slopes = parseSlopes(document.getElementById('slopes').value);
+      const angles = parseListNums(document.getElementById('angles').value);
+      const lengths = parseListNums(document.getElementById('lengths').value);
+
+      const n = Math.min(slopes.length, angles.length, lengths.length);
+      if(n === 0) throw new Error('Geen geldige rijen gevonden. Controleer invoer.');
+
+      const tbody = document.querySelector('#resultTable tbody');
+      tbody.innerHTML = '';
+
+      for(let i = 0; i < n; i++){
+        const [V, H] = slopes[i];
+        const phiDeg = angles[i];
+        const L = lengths[i];
+
+        const m = V / H;
+        const perc = 100 * m;
+        const thetaDeg = toDeg(Math.atan(m));
+
+        const phi = toRad(phiDeg);
+        const c = Math.cos(phi);
+        const s = Math.sin(phi);
+
+        const Lx = L * c;
+        const Ly = L * s;
+
+        // Keuze: Δz obv Lx (default) of planlengte Lh (hier = L)
+        const dz = usePlanLength ? (m * L) : (m * Lx);
+
+        const dx = Lx, dy = Ly;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${i+1}</td>
+          <td>${V}:${H}</td>
+          <td>${round(m,4)}</td>
+          <td>${round(perc)}%</td>
+          <td>${round(thetaDeg)}°</td>
+          <td>${round(phiDeg,3)}°</td>
+          <td>${round(L,3)}</td>
+          <td>(${round(c,4)}, ${round(s,4)})</td>
+          <td>${round(Lx)}</td>
+          <td>${round(Ly)}</td>
+          <td>${round(dz)}</td>
+          <td>(${round(dx)}, ${round(dy)}, ${round(dz)})</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.getElementById('calcBtn').addEventListener('click', () => {
+      try{
+        const usePlanLength = document.getElementById('usePlanLength').checked;
+        compute(usePlanLength);
+      }catch(err){
+        alert(err.message || err);
+      }
+    });
+
+    // init met standaardwaarden
+    compute(false);
+  </script>
+</body>
+</html>
